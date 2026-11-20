@@ -64,6 +64,10 @@ let
       amd64 = "sha256-7LrbmQkaP0bjH1+TSwaLGGTq+nmVIRs56t33aZYEX+U=";
       arm64 = "sha256-lPPjC443S8KF59rcEeCGVya5vG6FuEHMzqq8AhTGt8g=";
     };
+    "1.27.3" = {
+      amd64 = "sha256-Ze+8gP3B+izSYxytW0gXd6aOhyXzTon1D8ascU43m0A=";
+      arm64 = "sha256-oG6ZMJ28vcoajM0igsPuFG5VkwiG4mtPEZMmlYcWX0k=";
+    };
   };
 
   # Keyed in zig's own arch naming (x86_64/aarch64), not Go's.
@@ -77,6 +81,7 @@ let
   garbleHashes = {
     "1.26.6" = "sha256-ndkWliDzJLZFyhEikzu8UHkLyiJylHzmjd16WIakvak=";
     "1.27.2" = "sha256-SBNoW6I18BFMOqvB/ud5FkPN0FAR/WpCqFkRu4Yo1A0=";
+    "1.27.3b" = "sha256-/jSqHNxkuZcRxRivMmLqeyQ1tMLqBTA/4vI8r5gfzmo=";
   };
 
   # A missing entry names itself, and prints the exact command that fixes it.
@@ -209,7 +214,7 @@ let
 
   # Release this flake tracks. Not derivable from the input: `sliver` is a
   # flake = false source, so the lock carries a rev but no tag.
-  version = "1.7.7";
+  version = "1.7.9";
 
   gitCommit = inputs.sliver.rev;
 

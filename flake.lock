@@ -75,11 +75,11 @@
     "sliver": {
       "flake": false,
       "locked": {
-        "lastModified": 1791993082,
-        "narHash": "sha256-/O9zrXL8un4iPom9qlA5Z+Ja6oBo+8/wLMiDGP8k50E=",
+        "lastModified": 1794861429,
+        "narHash": "sha256-+4jTGS2fDmwQtfP+3ZywW38v0qsqGX0b9TasrdnMdJ0=",
         "owner": "BishopFox",
         "repo": "sliver",
-        "rev": "8e5d2f9dbee99de46dd0193c7e15affb210fc4ca",
+        "rev": "aa787bf0e1c4a19a340c38227ebf5e0715c69d56",
         "type": "github"
       },
       "original": {
