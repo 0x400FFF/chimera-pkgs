@@ -81,7 +81,7 @@ let
   garbleHashes = {
     "1.26.6" = "sha256-ndkWliDzJLZFyhEikzu8UHkLyiJylHzmjd16WIakvak=";
     "1.27.2" = "sha256-SBNoW6I18BFMOqvB/ud5FkPN0FAR/WpCqFkRu4Yo1A0=";
-    "1.27.3b" = "sha256-/jSqHNxkuZcRxRivMmLqeyQ1tMLqBTA/4vI8r5gfzmo=";
+    "1.27.3b" = "sha256-fF/KxwGfZTt66wFwRLIf1QYorlUxQwy461r8KY7rtZQ=";
   };
 
   # A missing entry names itself, and prints the exact command that fixes it.
