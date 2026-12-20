@@ -223,7 +223,7 @@ let
 
   # Release this flake tracks. Not derivable from the input: `sliver` is a
   # flake = false source, so the lock carries a rev but no tag.
-  version = "1.7.9";
+  version = "1.8.0";
 
   gitCommit = inputs.sliver.rev;
 
