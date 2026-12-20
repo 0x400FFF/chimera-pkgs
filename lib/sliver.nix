@@ -68,6 +68,10 @@ let
       amd64 = "sha256-Ze+8gP3B+izSYxytW0gXd6aOhyXzTon1D8ascU43m0A=";
       arm64 = "sha256-oG6ZMJ28vcoajM0igsPuFG5VkwiG4mtPEZMmlYcWX0k=";
     };
+    "1.27.5" = {
+      amd64 = "sha256-F0so6u2rBO+YvxTuctJBItFPZvzeYYx2Aoth2fiP/5E=";
+      arm64 = "sha256-Zkbw/KQfiAkK7z67/CuTqAszwynxb4oUAwKAnuoOu9s=";
+    };
   };
 
   # Keyed in zig's own arch naming (x86_64/aarch64), not Go's.
@@ -76,12 +80,17 @@ let
       x86_64 = "sha256-AqonDxg9onbltZILHaxEpj8aSeVQUOveOuzJ64L5Mjk=";
       aarch64 = "sha256-lY7X0eANDqdlkNJ2Zu+/epMigbPXugxrAbD/JkmPZn8=";
     };
+    "0.17.1" = {
+      x86_64 = "sha256-NYGGPjy8/Q/ODvxoLOfp6T2pZmipd3kdNWom0qfpsXo=";
+      aarch64 = "sha256-oVRtVkbrGEQ3kY1mNcprdioOiJ6sCc73IO56HtP+d5U=";
+    };
   };
 
   garbleHashes = {
     "1.26.6" = "sha256-ndkWliDzJLZFyhEikzu8UHkLyiJylHzmjd16WIakvak=";
     "1.27.2" = "sha256-SBNoW6I18BFMOqvB/ud5FkPN0FAR/WpCqFkRu4Yo1A0=";
     "1.27.3b" = "sha256-fF/KxwGfZTt66wFwRLIf1QYorlUxQwy461r8KY7rtZQ=";
+    "1.27.5c" = "sha256-6sraUYksk59QTqA9SHyNcba7CQ1UNPS1SDgJqMaYERg=";
   };
 
   # A missing entry names itself, and prints the exact command that fixes it.
