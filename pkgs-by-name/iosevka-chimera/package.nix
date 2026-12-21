@@ -58,7 +58,7 @@ in
       mkdir -p "$out_dir"
 
       for f in ${base}/share/fonts/truetype/*.ttf; do
-        nerd-font-patcher --quiet --complete --mono --outputdir "$out_dir" "$f"
+        nerd-font-patcher --quiet --complete --outputdir "$out_dir" "$f"
       done
 
       runHook postInstall
