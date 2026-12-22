@@ -1,0 +1,96 @@
+--- a/server/generate/binaries.go
++++ b/server/generate/binaries.go
+@@ -372,8 +372,11 @@
+ 	var cxx string
+ 	if runtime.GOOS != config.GOOS || runtime.GOARCH != config.GOARCH {
+ 		buildLog.Debugf("Cross-compiling from %s/%s to %s/%s", runtime.GOOS, runtime.GOARCH, config.GOOS, config.GOARCH)
+-		cc, cxx = findCrossCompilers(config.GOOS, config.GOARCH)
+ 	}
++	// Resolve a compiler even for native builds: on Linux the bundled zig is
++	// also what makes native cgo artifacts static (musl) instead of inheriting
++	// the host's dynamic glibc toolchain.
++	cc, cxx = findCrossCompilers(config.GOOS, config.GOARCH)
+ 
+ 	goConfig := &gogo.GoConfig{
+ 		CGO: "1",
+@@ -462,8 +465,11 @@
+ 	var cxx string
+ 	if runtime.GOOS != config.GOOS || runtime.GOARCH != config.GOARCH {
+ 		buildLog.Debugf("Cross-compiling from %s/%s to %s/%s", runtime.GOOS, runtime.GOARCH, config.GOOS, config.GOARCH)
+-		cc, cxx = findCrossCompilers(config.GOOS, config.GOARCH)
+ 	}
++	// Resolve a compiler even for native builds: on Linux the bundled zig is
++	// also what makes native cgo artifacts static (musl) instead of inheriting
++	// the host's dynamic glibc toolchain.
++	cc, cxx = findCrossCompilers(config.GOOS, config.GOARCH)
+ 
+ 	goConfig := &gogo.GoConfig{
+ 		CGO: "1",
+@@ -609,8 +615,11 @@
+ 	var cxx string
+ 	if runtime.GOOS != config.GOOS || runtime.GOARCH != config.GOARCH {
+ 		buildLog.Debugf("Cross-compiling from %s/%s to %s/%s", runtime.GOOS, runtime.GOARCH, config.GOOS, config.GOARCH)
+-		cc, cxx = findCrossCompilers(config.GOOS, config.GOARCH)
+ 	}
++	// Resolve a compiler even for native builds: on Linux the bundled zig is
++	// also what makes native cgo artifacts static (musl) instead of inheriting
++	// the host's dynamic glibc toolchain.
++	cc, cxx = findCrossCompilers(config.GOOS, config.GOARCH)
+ 
+ 	buildLog.Infof(" CC: %s", cc)
+ 	buildLog.Infof("CXX: %s", cxx)
+@@ -717,8 +726,11 @@
+ 	var cxx string
+ 	if runtime.GOOS != config.GOOS || runtime.GOARCH != config.GOARCH {
+ 		buildLog.Debugf("Cross-compiling from %s/%s to %s/%s", runtime.GOOS, runtime.GOARCH, config.GOOS, config.GOARCH)
+-		cc, cxx = findCrossCompilers(config.GOOS, config.GOARCH)
+ 	}
++	// Resolve a compiler even for native builds: on Linux the bundled zig is
++	// also what makes native cgo artifacts static (musl) instead of inheriting
++	// the host's dynamic glibc toolchain.
++	cc, cxx = findCrossCompilers(config.GOOS, config.GOARCH)
+ 
+ 	buildLog.Infof(" CC: %s", cc)
+ 	buildLog.Infof("CXX: %s", cxx)
+@@ -788,8 +800,24 @@
+ func SliverExecutable(name string, build *clientpb.ImplantBuild, config *clientpb.ImplantConfig, pbC2Implant *clientpb.HTTPC2ImplantConfig) (string, error) {
+ 	appDir := assets.GetRootAppDir()
+ 
++	var cc string
++	var cxx string
++	cgo := "0"
++	if config.GOOS == LINUX {
++		// Linux implants import purego, whose !cgo fakecgo fallback hardcodes
++		// glibc libc.so.6/libpthread.so.0/libdl.so.2 imports. That makes the
++		// executable dynamically linked against glibc even with CGO_ENABLED=0.
++		// Build Linux executables through Sliver's bundled zig toolchain with
++		// cgo enabled so purego uses runtime/cgo, then apply Sliver's static
++		// zig linking below for a self-contained musl executable.
++		cc, cxx = findCrossCompilers(config.GOOS, config.GOARCH)
++		cgo = "1"
++	}
++
+ 	goConfig := &gogo.GoConfig{
+-		CGO:        "0",
++		CGO:        cgo,
++		CC:         cc,
++		CXX:        cxx,
+ 		GOOS:       config.GOOS,
+ 		GOARCH:     config.GOARCH,
+ 		GOROOT:     gogo.GetGoRootDir(appDir),
+@@ -802,6 +830,7 @@
+ 		Obfuscation: config.ObfuscateSymbols,
+ 		GOGARBLE:    goGarble(config),
+ 	}
++	sanitizeZigForBuild(goConfig, "")
+ 
+ 	pkgPath, err := renderSliverGoCode(name, build, config, goConfig, pbC2Implant)
+ 	if err != nil {
+@@ -830,6 +859,7 @@
+ 		ldflags = []string{}
+ 	}
+ 	ldflags = applyCompactExecutableFunctionAlignment(config, ldflags)
++	ldflags, _ = applyZigStaticLinking(goConfig, "", ldflags)
+ 	_, err = gogo.GoBuild(*goConfig, pkgPath, dest, "", tags, ldflags, gcFlags, asmFlags)
+ 	if err != nil {
+ 		return "", err

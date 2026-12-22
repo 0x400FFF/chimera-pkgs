@@ -6,14 +6,7 @@
 }: let
   cfg = config.services.sliver;
 
-  # zig target triple matching the server's own platform, used for native
-  # (same-arch) implant builds where sliver defers to `gcc` from PATH.
-  nativeTarget =
-    if pkgs.stdenv.hostPlatform.isAarch64 then
-      "aarch64-linux-gnu"
-    else
-      "x86_64-linux-gnu";
-in {
+}: {
   options.services.sliver = {
     enable = lib.mkEnableOption "Sliver C2 server";
 
@@ -153,25 +146,10 @@ in {
         after = ["network.target"];
         wantedBy = ["multi-user.target"];
 
-        # Sliver leaves CC empty for same-arch implants and lets cgo fall back
-        # to `gcc` from PATH - which on NixOS is the Nix gcc wrapper, stamping a
-        # Nix store PT_INTERP. Shim it to sliver's own bundled zig instead.
-        # Load-bearing; see AGENTS.md, "why these deviations exist".
-        #
-        # -Wl,--build-id keeps a PT_NOTE on the c-shared -> shellcode path,
-        # which garble's `-buildid=` would otherwise suppress and malasada needs.
-        path = [
-          pkgs.git
-          (pkgs.writeShellScriptBin "gcc" ''
-            # Mirrors server/assets.GetRootAppDir() + GetZigDir().
-            zig="''${SLIVER_ROOT_DIR:-$HOME/.sliver}/zig/zig"
-            if [ ! -x "$zig" ]; then
-              echo "sliver: zig not found at $zig - has the server unpacked its assets yet?" >&2
-              exit 127
-            fi
-            exec "$zig" cc -target ${nativeTarget} -Wl,--build-id "$@"
-          '')
-        ];
+        # The package patch makes every build target (including native) resolve
+        # Sliver's bundled zig through findCrossCompilers(), so Sliver's own
+        # musl/-static and c-shared/glibc decisions apply. No gcc shim is needed.
+        path = [pkgs.git];
 
         serviceConfig = {
           Type = "simple";

@@ -40,6 +40,18 @@ assert stdenv.hostPlatform.isLinux || throw ''
 
   vendorHash = null;
 
+  # Linux executable implants import purego, whose `!cgo` fakecgo fallback
+  # hardcodes glibc imports (`libc.so.6`, `libpthread.so.0`, `libdl.so.2`). That
+  # makes even the CGO_ENABLED=0 executable path dynamically linked against
+  # glibc, so it cannot run on Alpine. The patch builds Linux executables with
+  # CGO_ENABLED=1 through Sliver's bundled zig (purego then uses runtime/cgo)
+  # and applies Sliver's own `applyZigStaticLinking()` for a static musl binary.
+  #
+  # The same patch also makes native Linux cgo builds (shellcode/shared libs)
+  # resolve the bundled zig instead of falling back to bare `gcc` from PATH.
+  # Upstream only calls findCrossCompilers() when the target differs from the
+  # host, so native builds otherwise inherit the host's dynamic glibc toolchain.
+  #
   # Linux shellcode comes from a `go build -buildmode=c-shared` object handed to
   # malasada. zig (lld) leaves .init_array slots zero and records the address as
   # an R_X86_64_RELATIVE addend; upstream extractInitVaddrs64() reads the slot
@@ -48,7 +60,10 @@ assert stdenv.hostPlatform.isLinux || throw ''
   # forever in _cgo_wait_runtime_init_done. The patch resolves the slots through
   # their addends, falling back to the inline value. See AGENTS.md; worth sending
   # upstream to sliverarmory/malasada.
-  patches = [./malasada-init-array.patch];
+  patches = [
+    ./malasada-init-array.patch
+    ./bundled-zig-native.patch
+  ];
 
   # NB: no `runHook preBuild`/`runHook postBuild` wrapper here. nixpkgs already
   # turns a `preBuild` attribute into the hook; calling runHook on it recurses

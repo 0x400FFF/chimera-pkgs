@@ -77,16 +77,32 @@ Three deviations are load-bearing. Removing them reintroduces broken implants.
    `PT_INTERP` for internally linked cgo binaries. Every generated implant then
    refuses to start on any host lacking that store path. The official tarball leaves
    `GO_LDSO` empty so the interpreter comes from the external compiler.
-2. **The NixOS module shims `gcc` to sliver's own bundled zig.** For same-arch
-   implants `findCrossCompilers()` is never called (it's guarded on
-   `runtime.GOOS != config.GOOS || ...` in `server/generate/binaries.go`), so `CC`
-   stays empty and cgo falls back to bare `gcc` from `PATH`. Without the shim that is
-   Nix's gcc (stamps a Nix interpreter); with *no* `gcc` at all Go silently disables
-   cgo and `.so` builds fail cryptically.
-   The shim resolves zig at `$SLIVER_ROOT_DIR/zig/zig` — `GetZigDir()` appends `zig`
-   to the app dir, and `untarSkipTopLevel` strips the tarball's top-level dir, so
-   there is *no* version segment. It targets `-linux-gnu` (not upstream's `-linux-musl`
-   default) to keep implants dynamically linked; see the glibc floor below.
+2. **Linux builds use sliver's own bundled zig and static musl linking.**
+   `bundled-zig-native.patch` makes two related fixes:
+   - **Executable implants:** `SliverExecutable` upstream sets `CGO_ENABLED=0`.
+     On Linux every implant imports `purego` (extensions/BOFs), and purego's
+     `!cgo` fakecgo fallback has hardcoded `//go:cgo_import_dynamic` imports for
+     glibc (`libc.so.6`, `libpthread.so.0`, `libdl.so.2`). The Go linker therefore
+     emits a dynamically linked glibc executable (`PT_INTERP
+     /lib64/ld-linux-x86-64.so.2`, `DT_NEEDED` glibc), which cannot run on Alpine
+     and fails on any host without those libs — regardless of the server's `PATH`
+     or gcc shims. The patch builds Linux executables with `CGO_ENABLED=1` and
+     resolves the bundled zig via `findCrossCompilers()`, so purego takes its
+     `cgo` path (`runtime/cgo`) and Sliver's own `applyZigStaticLinking()`
+     (`-linkmode=external -extldflags=-static`) links against zig's
+     `*-linux-musl` target. The result is a static musl executable.
+   - **Native cgo builds:** upstream only called `findCrossCompilers()` when
+     `runtime.GOOS != config.GOOS || runtime.GOARCH != config.GOARCH`, so native
+     `CC` stayed empty and cgo fell back to bare `gcc` from `PATH` — on NixOS
+     that stamped a Nix-store `PT_INTERP`, and even a system glibc made cgo
+     artifacts dynamically linked and host-dependent. Removing that guard makes
+     native Linux builds follow exactly the same Sliver code path as cross
+     builds. `sanitizeZigForBuild()` still switches `c-shared` back to
+     `*-linux-gnu` (zig treats `-static -shared` as an archive), so shared
+     libraries/shellcode keep upstream's deliberate dynamic glibc behavior.
+   There is no gcc shim; Sliver resolves zig at `$SLIVER_ROOT_DIR/zig/zig` itself —
+   `GetZigDir()` appends `zig` to the app dir, and `untarSkipTopLevel` strips the
+   tarball's top-level dir, so there is *no* version segment.
 3. **`malasada-init-array.patch`.** zig/lld records `.init_array` slots as
    `R_X86_64_RELATIVE` addends rather than inline pointers, which upstream
    `extractInitVaddrs64()` misreads — the shellcode stub then never starts the Go
@@ -156,7 +172,8 @@ platform's assets is correct (the `_linux_amd64.go` filename is a build constrai
   `~/.sliver/slivers/<goos>/<goarch>/<name>/`, and `RenameImport` hard-fails on
   `rename import dir: target exists`. Reusing an implant name requires
   `rm -rf /var/lib/sliver/.sliver/slivers/linux/amd64/<name>`. Any failed build (e.g.
-  the gcc shim exiting 127) leaves a partial dir that poisons retries.
+  the bundled zig missing because assets were not unpacked) leaves a partial dir that
+  poisons retries.
 - **Fixed-output hashes do not encode the rev.** A wrong `hash` next to a bumped
   `rev` silently substitutes an unrelated cached tree. Re-verify with
   `nix-prefetch-github` / `nix-prefetch-url`. `netexec` carries a comment about
@@ -167,9 +184,13 @@ platform's assets is correct (the `_linux_amd64.go` filename is a build constrai
 There is no automated check that implants are sound. After building one:
 
 ```sh
-readelf -dl ./implant | grep -E 'INTERP|NEEDED|RPATH|RUNPATH'   # want /lib64/ld-linux-*, bare sonames, no rpath
-objdump -T ./implant | grep -o 'GLIBC_[0-9.]*' | sort -uV | tail -1
+readelf -dl ./implant | grep -E 'INTERP|NEEDED|RPATH|RUNPATH'   # executable implants: no output (static, no interpreter/needed)
+file ./implant                                                  # executable implants: statically linked
 ```
+
+Shared-library/shellcode (`c-shared`) builds are intentionally dynamically linked
+against glibc by upstream (zig cannot link a static `.so`), so they still carry
+`NEEDED` entries; that is not a regression for executable implants.
 
 To check a *packaging* change did not alter the embedded assets, carve them back
 out of the binary and compare content hashes — the outer binary legitimately differs
@@ -183,11 +204,9 @@ out of the binary and compare content hashes — the outer binary legitimately d
 
 Run the first block on the *target* host if you can. `ldd` output is misleading when
 run on a NixOS box — the loader resolves bare sonames to `/nix/store/...glibc` from
-its own cache, which says nothing about the binary. Note the glibc floor: the module
-targets `x86_64-linux-gnu` without a version suffix, which floors symbol versions at
-`GLIBC_2.27` (fine on Ubuntu 20.04+/Debian 10+, breaks on CentOS 7 / Debian 9).
-Appending `.2.17` to the triple lowers it to `GLIBC_2.10`; `-linux-musl -static`
-removes the libc dependency entirely.
+its own cache, which says nothing about the binary. Static musl executable implants
+have no libc dependency at all; the glibc floor only applies to the deliberately
+dynamic `c-shared` artifacts.
 
 ## CI gotchas
 
