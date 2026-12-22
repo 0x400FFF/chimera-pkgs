@@ -5,8 +5,7 @@
   ...
 }: let
   cfg = config.services.sliver;
-
-}: {
+in {
   options.services.sliver = {
     enable = lib.mkEnableOption "Sliver C2 server";
 
