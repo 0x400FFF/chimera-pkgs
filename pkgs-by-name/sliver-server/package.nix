@@ -9,6 +9,55 @@
   inputs,
 }:
 let
+  pkgs = inputs.nixpkgs.legacyPackages.${stdenv.hostPlatform.system};
+
+  # The minimal executor embeds a Cargo vendor archive. Upstream generates it
+  # with util/cmd/vendor-archive, which runs `cargo vendor` for the locked zerg
+  # dependencies. Build that vendor tree offline from the nixpkgs cache, flatten
+  # its source-N layout, and let the upstream tool apply the purecrypto patch
+  # and write the archive.
+  zergLockDir = pkgs.runCommand "sliver-zerg-cargo-lock" { }
+    ''
+      mkdir -p $out
+      cp ${inputs.sliver.outPath}/implant/zerg/source/Cargo.lock $out/Cargo.lock
+    '';
+
+  zergVendor = pkgs.rustPlatform.fetchCargoVendor {
+    name = "sliver-zerg-vendor";
+    src = zergLockDir;
+    # Hash of the fixed-output vendor tarball for the pinned Cargo.lock. Bump
+    # together with the sliver input / Cargo.lock.
+    hash = "sha256-sd/e6x5uFh0DoeQKlRNBysd5Ub4l5KHwaMwGnHpJvms=";
+  };
+
+  flatVendor = pkgs.runCommand "sliver-zerg-flat-vendor" { }
+    ''
+      mkdir -p $out/vendor
+      shopt -s nullglob
+      for sourceDir in ${zergVendor}/source-*; do
+        for crateDir in "$sourceDir"/*/; do
+          cp -a -- "$crateDir" "$out/vendor/$(basename "$crateDir")"
+        done
+      done
+    '';
+
+  # vendor-archive calls `cargo vendor`; supply the pre-vendored crates instead
+  # of a registry/network access in the sandbox.
+  cargoWrapper = pkgs.writeShellApplication {
+    name = "cargo";
+    runtimeInputs = [ pkgs.bash pkgs.coreutils ];
+    text = ''
+      if [[ ''${1:-} == vendor ]]; then
+        out=''${!#}
+        rm -rf -- "$out"
+        cp -a -- ${flatVendor}/vendor "$out"
+        chmod -R u+w -- "$out"
+        exit 0
+      fi
+      exec ${pkgs.cargo}/bin/cargo "$@"
+    '';
+  };
+
   sliver = import ../../lib/sliver.nix {
     inherit
       lib
@@ -39,6 +88,10 @@ assert stdenv.hostPlatform.isLinux || throw ''
   src = sliver.src;
 
   vendorHash = null;
+
+  # The minimal executor embeds a Cargo vendor archive; generate it in preBuild
+  # from the locked zerg dependencies (see the vendor helper bindings above).
+  nativeBuildInputs = [ pkgs.git ];
 
   # Linux executable implants import purego, whose `!cgo` fakecgo fallback
   # hardcodes glibc imports (`libc.so.6`, `libpthread.so.0`, `libdl.so.2`). That
@@ -88,6 +141,12 @@ assert stdenv.hostPlatform.isLinux || throw ''
       ${sliver.garble}/bin/garble \
       ${sliver.zigTarXz} \
       ${zip}/bin/zip
+
+    # Generate server/build/core/minimal/vendor.tar.gz from the locked zerg
+    # Cargo dependencies. The wrapper cargo supplies the pre-vendored crates
+    # so the sandbox needs no registry/network access.
+    export PATH=${cargoWrapper}/bin:$PATH
+    go run -mod=vendor ./util/cmd/vendor-archive
   '';
 
   ldflags =

@@ -1,6 +1,6 @@
 --- a/server/generate/binaries.go
 +++ b/server/generate/binaries.go
-@@ -372,8 +372,11 @@
+@@ -381,8 +381,11 @@
  	var cxx string
  	if runtime.GOOS != config.GOOS || runtime.GOARCH != config.GOARCH {
  		buildLog.Debugf("Cross-compiling from %s/%s to %s/%s", runtime.GOOS, runtime.GOARCH, config.GOOS, config.GOARCH)
@@ -13,7 +13,7 @@
  
  	goConfig := &gogo.GoConfig{
  		CGO: "1",
-@@ -462,8 +465,11 @@
+@@ -471,8 +474,11 @@
  	var cxx string
  	if runtime.GOOS != config.GOOS || runtime.GOARCH != config.GOARCH {
  		buildLog.Debugf("Cross-compiling from %s/%s to %s/%s", runtime.GOOS, runtime.GOARCH, config.GOOS, config.GOARCH)
@@ -26,7 +26,7 @@
  
  	goConfig := &gogo.GoConfig{
  		CGO: "1",
-@@ -609,8 +615,11 @@
+@@ -628,8 +634,11 @@
  	var cxx string
  	if runtime.GOOS != config.GOOS || runtime.GOARCH != config.GOARCH {
  		buildLog.Debugf("Cross-compiling from %s/%s to %s/%s", runtime.GOOS, runtime.GOARCH, config.GOOS, config.GOARCH)
@@ -39,7 +39,7 @@
  
  	buildLog.Infof(" CC: %s", cc)
  	buildLog.Infof("CXX: %s", cxx)
-@@ -717,8 +726,11 @@
+@@ -792,8 +801,11 @@
  	var cxx string
  	if runtime.GOOS != config.GOOS || runtime.GOARCH != config.GOARCH {
  		buildLog.Debugf("Cross-compiling from %s/%s to %s/%s", runtime.GOOS, runtime.GOARCH, config.GOOS, config.GOARCH)
@@ -52,8 +52,8 @@
  
  	buildLog.Infof(" CC: %s", cc)
  	buildLog.Infof("CXX: %s", cxx)
-@@ -788,8 +800,24 @@
- func SliverExecutable(name string, build *clientpb.ImplantBuild, config *clientpb.ImplantConfig, pbC2Implant *clientpb.HTTPC2ImplantConfig) (string, error) {
+@@ -887,8 +899,24 @@
+ func (SliverCoreAdapter) Executable(ctx context.Context, name string, build *clientpb.ImplantBuild, config *clientpb.ImplantConfig, pbC2Implant *clientpb.HTTPC2ImplantConfig) (output string, buildErr error) {
  	appDir := assets.GetRootAppDir()
  
 +	var cc string
@@ -78,19 +78,35 @@
  		GOOS:       config.GOOS,
  		GOARCH:     config.GOARCH,
  		GOROOT:     gogo.GetGoRootDir(appDir),
-@@ -802,6 +830,7 @@
+@@ -901,6 +929,7 @@
  		Obfuscation: config.ObfuscateSymbols,
- 		GOGARBLE:    goGarble(config),
+ 		GOGARBLE:    allGoPrivate,
  	}
 +	sanitizeZigForBuild(goConfig, "")
  
  	pkgPath, err := renderSliverGoCode(name, build, config, goConfig, pbC2Implant)
  	if err != nil {
-@@ -830,6 +859,7 @@
+@@ -930,6 +959,7 @@
  		ldflags = []string{}
  	}
  	ldflags = applyCompactExecutableFunctionAlignment(config, ldflags)
 +	ldflags, _ = applyZigStaticLinking(goConfig, "", ldflags)
- 	_, err = gogo.GoBuild(*goConfig, pkgPath, dest, "", tags, ldflags, gcFlags, asmFlags)
- 	if err != nil {
- 		return "", err
+ 	_, err = buildcompiler.Default().Build(ctx, buildcompiler.GoDriverID, buildcompiler.Request{
+ 		GoConfig: *goConfig, SourceDir: pkgPath, Destination: dest,
+ 		Tags: tags, LDFlags: ldflags, GCFlags: gcFlags, ASMFlags: asmFlags,
+--- a/server/generate/core_step.go
++++ b/server/generate/core_step.go
+@@ -340,9 +340,10 @@
+ 			return "", errors.New("shared-library shellcode core needs an entry symbol")
+ 		}
+ 		goConfig.CGO = "1"
+-		if runtime.GOOS != config.GOOS || runtime.GOARCH != config.GOARCH {
+-			goConfig.CC, goConfig.CXX = findCrossCompilers(config.GOOS, config.GOARCH)
+-		}
++		// Resolve a compiler even for native builds: on Linux the bundled zig is
++		// what makes native cgo artifacts use Sliver's static toolchain instead
++		// of inheriting the host's dynamic glibc toolchain.
++		goConfig.CC, goConfig.CXX = findCrossCompilers(config.GOOS, config.GOARCH)
+ 		config.IsSharedLib = true
+ 		buildMode = "c-shared"
+ 		if config.GOOS == LINUX {
